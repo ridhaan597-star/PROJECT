@@ -17,4 +17,5 @@ password = random.sample(all_characters, length)
 random.shuffle(password)
 
 # Display password
+
 print("Random Password:", "".join(password))
