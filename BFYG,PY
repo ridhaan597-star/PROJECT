@@ -1,0 +1,18 @@
+my-electronics-shop/
+│
+├── app/
+│   ├── page.js              ← Home page
+│   ├── products/
+│   │   └── page.js          ← Products page
+│   └── admin/
+│       └── page.js          ← Admin panel
+│
+├── components/
+│   ├── ProductCard.js
+│   └── Navbar.js
+│
+├── public/
+│   └── images/
+│
+├── package.json             ← Project settings
+└── README.md
