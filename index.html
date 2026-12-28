@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0014">
+<title>Vortex</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 25%,#2a0760,#07000f 70%);color:#eadcff;font-family:system-ui,sans-serif;text-align:center;padding:20px}
+h1{letter-spacing:10px;margin:10px 0;text-shadow:0 0 18px #a855f7}
+#orb{width:190px;height:190px;border-radius:50%;border:3px solid #a855f7;background:#12002a;color:#eadcff;font-size:52px;margin:18px auto;display:block;box-shadow:0 0 30px #7c3aed,inset 0 0 30px #7c3aed}
+#orb.on{animation:p 2s infinite}
+#orb.awake{animation:p .6s infinite}
+@keyframes p{50%{box-shadow:0 0 70px #c084fc,inset 0 0 50px #a855f7}}
+#say{min-height:48px;font-size:18px}
+.btn{display:inline-block;background:#7c3aed;color:#fff;border:0;border-radius:30px;padding:14px 24px;font-size:17px;text-decoration:none;margin:8px}
+input{width:100%;max-width:420px;padding:13px;border-radius:12px;border:1px solid #7c3aed;background:#12002a;color:#fff;font-size:16px}
+video{width:100%;max-width:320px;border-radius:16px;transform:scaleX(-1)}
+ul{text-align:left;max-width:420px;margin:20px auto;line-height:1.8;font-size:14px;opacity:.85}
+</style>
+</head>
+<body>
+<h1>&#128081; VORTEX</h1>
+<button class="btn" id="lang">Language: English</button>
+<button id="orb" aria-label="Start listening">&#127744;</button>
+<p id="say">Tap the orb to wake the system.</p>
+<div id="act"></div>
+<input id="box" placeholder="Or type a command and press enter">
+<ul>
+<li>Hey Vortex, open YouTube</li>
+<li>Hey Vortex, search YouTube for Naruto</li>
+<li>Hey Vortex, open Gmail</li>
+<li>Hey Vortex, email name at gmail dot com about leave saying I will be late</li>
+<li>Hey Vortex, save contact mom 9876543210</li>
+<li>Hey Vortex, call mom</li>
+<li>Hey Vortex, take a selfie</li>
+<li>Hey Vortex, what time is it</li>
+<li>Hey Vortex, speak Hindi</li>
+<li>हे वोर्टेक्स, यूट्यूब खोलो</li>
+<li>हे वोर्टेक्स, यूट्यूब पर नारुतो सर्च करो</li>
+<li>हे वोर्टेक्स, मम्मी को कॉल करो</li>
+<li>हे वोर्टेक्स, मम्मी का नंबर सेव करो 9876543210</li>
+<li>हे वोर्टेक्स, सेल्फी लो</li>
+<li>हे वोर्टेक्स, इंग्लिश बोलो</li>
+</ul>
+<script>
+const $=id=>document.getElementById(id);
+let rec, listening=false, awakeUntil=0, hindi=false;
+const T=(en,hi)=>hindi?hi:en;
+
+function speak(t){
+  $('say').textContent=t;
+  if(!window.speechSynthesis) return;
+  const u=new SpeechSynthesisUtterance(t);
+  u.pitch=0.8;
+  u.lang=hindi?'hi-IN':'en-IN';
+  // stop listening while talking, so Vortex does not hear itself
+  u.onstart=()=>{ if(rec) rec.abort(); window.talking=true; };
+  u.onend=u.onerror=()=>{ window.talking=false; listen(); };
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+// Try to open straight away; keep a button in case the phone blocks it
+function go(url,label){
+  $('act').innerHTML='';
+  const a=document.createElement('a');
+  a.className='btn'; a.href=url; a.textContent=label;
+  if(url.startsWith('http')) a.target='_blank';
+  $('act').appendChild(a);
+  if(!url.startsWith('http')) location.href=url;
+  else window.open(url,'_blank');
+}
+
+function contacts(){
+  try{ return JSON.parse(localStorage.getItem('vc'))||{}; }catch(e){ return {}; }
+}
+
+async function selfie(){
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});
+    const v=document.createElement('video');
+    v.srcObject=s; v.playsInline=true; v.muted=true;
+    $('act').innerHTML=''; $('act').appendChild(v);
+    await v.play();
+    speak(T('Smile bro. Three, two, one.','स्माइल करो भाई। तीन, दो, एक।'));
+    setTimeout(()=>{
+      const c=document.createElement('canvas');
+      c.width=v.videoWidth; c.height=v.videoHeight;
+      c.getContext('2d').drawImage(v,0,0);
+      s.getTracks().forEach(t=>t.stop());
+      const img=c.toDataURL('image/jpeg');
+      $('act').innerHTML='<img style="width:100%;max-width:320px;border-radius:16px" src="'+img+'"><br><a class="btn" download="vortex-selfie.jpg" href="'+img+'">Save photo</a>';
+    },4000);
+  }catch(e){ speak('I could not open the camera. Please allow camera access.'); }
+}
+
+function setLang(h){
+  hindi=h;
+  $('lang').textContent='Language: '+(h?'हिंदी':'English');
+  if(rec){ rec.lang=h?'hi-IN':'en-IN'; rec.abort(); }
+}
+$('lang').onclick=()=>{ setLang(!hindi); speak(T('English it is, bro.','ठीक है भाई, अब हिंदी में।')); };
+
+// Turn a Hindi command into the English form that run() understands
+function fromHindi(c){
+  const yt='(?:यूट्यूब|youtube)';
+  let m;
+  if(m=c.match(new RegExp('^'+yt+' (?:पर|पे|में) (.+?) (?:सर्च|खोज|ढूंढ)','i'))) return 'search youtube for '+m[1];
+  if(new RegExp('^'+yt+' (?:खोल|ओपन|चालू|चला)','i').test(c)) return 'open youtube';
+  if(/^(?:जीमेल|gmail) (?:खोल|ओपन)/i.test(c)) return 'open gmail';
+  if(m=c.match(/^(.+?) का (?:नंबर|number) (?:सेव|save) (?:करो|कर दो|करें)? ?(\+?[\d\s-]{6,})$/i)) return 'save contact '+m[1]+' '+m[2];
+  if(m=c.match(/^(.+?) को (?:कॉल|फोन|फ़ोन|call)/i)) return 'call '+m[1];
+  if(/सेल्फी|सेल्फ़ी|फोटो|फ़ोटो|कैमरा/.test(c)) return 'take a selfie';
+  if(/टाइम|समय|बजे/.test(c)) return 'what time is it';
+  return c;
+}
+
+function run(raw){
+  let c=raw.trim().replace(/[.?!।]+$/,'');
+  if(/speak (in )?hindi|hindi (mein|me) bolo|हिंदी/i.test(c)){ setLang(true); return speak('ठीक है भाई, अब हिंदी में।'); }
+  if(/speak (in )?english|इंग्लिश|अंग्रेज़ी|अंग्रेजी/i.test(c)){ setLang(false); return speak('English it is, bro.'); }
+  c=fromHindi(c);
+  const l=c.toLowerCase();
+  let m;
+  if(m=l.match(/^(?:search youtube for|youtube search|search on youtube for) (.+)/)){
+    speak(T('Searching YouTube for '+m[1],'यूट्यूब पर '+m[1]+' ढूंढ रहा हूँ'));
+    go('https://www.youtube.com/results?search_query='+encodeURIComponent(m[1]),'Open results');
+  } else if(/^open youtube/.test(l)){
+    speak(T('Opening YouTube, bro','यूट्यूब खोल रहा हूँ भाई')); go('https://www.youtube.com','Open YouTube');
+  } else if(/^open (gmail|g mail)/.test(l)){
+    speak(T('Opening Gmail, bro','जीमेल खोल रहा हूँ भाई')); go('https://mail.google.com','Open Gmail');
+  } else if(m=c.match(/^(?:write an? |send an? )?(?:e-?mail|g ?mail)(?: to)? (.+?)(?: about (.+?))?(?: saying (.+))?$/i)){
+    const to=m[1].toLowerCase().replace(/ at the rate | at /g,'@').replace(/ dot /g,'.').replace(/\s/g,'');
+    if(!to.includes('@')) return speak('Please say the full email address.');
+    speak(T('Your email is ready. Check it, then press send.','ईमेल तैयार है। देखकर सेंड दबाओ।'));
+    go('mailto:'+to+'?subject='+encodeURIComponent(m[2]||'')+'&body='+encodeURIComponent(m[3]||''),'Open email draft');
+  } else if(m=l.match(/^save contact (.+?) (\+?[\d\s-]{6,})$/)){
+    const all=contacts(); all[m[1]]=m[2].replace(/[\s-]/g,'');
+    try{ localStorage.setItem('vc',JSON.stringify(all)); speak(T('Saved '+m[1],m[1]+' का नंबर सेव हो गया')); }
+    catch(e){ speak('I could not save that contact.'); }
+  } else if(m=l.match(/^call (.+)/)){
+    const num=contacts()[m[1]] || (/^\+?[\d\s-]{3,}$/.test(m[1]) ? m[1].replace(/[\s-]/g,'') : null);
+    if(!num) return speak(T('I do not have that number, bro. Save it first.','भाई, यह नंबर मेरे पास नहीं है। पहले सेव करो।'));
+    speak(T('Calling '+m[1],m[1]+' को कॉल लगा रहा हूँ')); go('tel:'+num,'Call '+m[1]);
+  } else if(/(selfie|take (a )?(photo|picture)|open camera|click a (photo|picture))/.test(l)){
+    selfie();
+  } else if(/time/.test(l)){
+    const now=new Date().toLocaleTimeString(hindi?'hi-IN':'en-IN',{hour:'numeric',minute:'2-digit'});
+    speak(T('It is '+now,'अभी '+now+' हुए हैं'));
+  } else {
+    speak(T('I do not know that one yet, bro.','भाई, यह कमांड अभी नहीं आती।'));
+  }
+}
+
+function heard(text){
+  const m=text.match(/(?:hey|hay|hi|हे|हेय|हाय|ए)[ ,]+(?:vortex|vertex|vortax|वोर्टेक्स|वॉर्टेक्स|वर्टेक्स|वोरटेक्स)[ ,]*(.*)/i);
+  if(m){
+    if(m[1]){ awakeUntil=0; run(m[1]); }
+    else { awakeUntil=Date.now()+8000; speak(T("What's the matter, bro?",'क्या हुआ भाई?')); }
+  } else if(Date.now()<awakeUntil){ awakeUntil=0; run(text); }
+  $('orb').classList.toggle('awake',Date.now()<awakeUntil);
+}
+
+function listen(){
+  if(!listening||window.talking||document.hidden) return;
+  try{ rec.start(); }catch(e){}
+}
+
+$('orb').onclick=()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR) return speak('Voice is not supported here. Please use Chrome, or type a command.');
+  if(listening){ listening=false; rec.abort(); $('orb').className=''; $('say').textContent='Sleeping.'; return; }
+  rec=new SR(); rec.lang=hindi?'hi-IN':'en-IN';
+  rec.onresult=e=>heard(e.results[e.results.length-1][0].transcript);
+  rec.onend=()=>setTimeout(listen,300);
+  rec.onerror=e=>{ if(e.error==='not-allowed'){ listening=false; $('orb').className=''; $('say').textContent='Please allow the microphone.'; } };
+  listening=true; $('orb').className='on';
+  speak(T('Vortex online. What is up, Ridhaan bro?','वोर्टेक्स ऑनलाइन। बोलो भाई, क्या करना है?'));
+};
+document.addEventListener('visibilitychange',listen);
+$('box').onkeydown=e=>{ if(e.key==='Enter'&&e.target.value){ run(e.target.value); e.target.value=''; } };
+</script>
+</body>
+</html>
